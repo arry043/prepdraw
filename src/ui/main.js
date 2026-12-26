@@ -18,7 +18,7 @@ import { runTicker } from './ticker.js';
 import { makeTimeSource } from './timesource.js';
 import * as R from './round.js';
 import * as T from './text.js';
-import { byId, el, nextFrame, reducedMotion, typingInto } from './dom.js';
+import { byId, el, focusAfterUndo, nextFrame, reducedMotion, typingInto } from './dom.js';
 import * as motion from './motion.js';
 import * as sound from './sound.js';
 
@@ -69,7 +69,7 @@ const app = {
   busy: false,
   tagFilter: '',
   toastTimer: 0,
-  /** @type {null | (() => void | Promise<void>)} */ undo: null,
+  /** @type {null | ((event: MouseEvent) => void | Promise<void>)} */ undo: null,
   lastAnnounced: '',
   highlight: '',
   offline: 'checking',
@@ -181,11 +181,6 @@ function toast(text, undo = null, ms = undo ? 8000 : 4000) {
     t.hidden = true;
     app.undo = null;
   }, ms);
-}
-
-// The user may have moved on while storage was putting the item back.
-function focusAfterUndo(target) {
-  if (document.activeElement === document.body || document.activeElement === byId('toast-undo')) target.focus();
 }
 
 // Routing --------------------------------------------------------------------------------------------------------
@@ -1093,14 +1088,14 @@ async function deleteRecording(roundId, after) {
   }
   app.recordingIds.delete(roundId);
   await after();
-  toast('Recording deleted.', async () => {
+  toast('Recording deleted.', async (event) => {
     try {
       await app.store.recordings.put(rec);
       app.recordingIds.add(roundId);
     } catch (e) {
       warn(e && e.message ? e.message : MESSAGES.quota);
     }
-    await after();
+    await after(event);
   });
 }
 
@@ -1468,7 +1463,7 @@ function renderTopics() {
           toast('That topic was already gone.');
           return;
         }
-        toast('Topic removed.', async () => {
+        toast('Topic removed.', async (event) => {
           try {
             await changeBank((bank) => restoreTopic(bank, removed, at));
           } catch (e) {
@@ -1477,7 +1472,7 @@ function renderTopics() {
           }
           renderTopics();
           const index = shownTopics().findIndex((topic) => topic.text === removed.text);
-          focusAfterUndo(list.children[index]?.querySelector('button') ?? filter);
+          focusAfterUndo(list.children[index]?.querySelector('button') ?? filter, event);
         });
       });
       return el('li', {}, [el('div', {}, [el('span', { textContent: t.text }), el('div', { className: 'tags' }, t.tags.map((g) => el('span', { className: 'tag', textContent: g })))]), remove]);
@@ -1596,7 +1591,7 @@ function drawLog() {
         if (app.playing && app.playing.id === r.id) closeLogPlayer();
         renderLog();
         focusTitle('log-title');
-        toast('Round deleted.', async () => {
+        toast('Round deleted.', async (event) => {
           try {
             const back = await app.store.rounds.add(r);
             app.rounds = [...app.rounds, back].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -1608,7 +1603,7 @@ function drawLog() {
             warn(e && e.message ? e.message : MESSAGES.quota);
           }
           renderLog();
-          focusAfterUndo(document.getElementById(`log-delete-${r.id}`) ?? byId('log-title'));
+          focusAfterUndo(document.getElementById(`log-delete-${r.id}`) ?? byId('log-title'), event);
         });
       });
       const listen = app.recordingIds.has(r.id) ? el('button', { id: `log-listen-${r.id}`, type: 'button', className: 'btn btn-quiet', textContent: 'Listen' }) : null;
@@ -2022,11 +2017,11 @@ function wire() {
     if (!shown.length) return;
     download('prepdraw-topics.txt', shown.map((t) => t.text).join('\n') + '\n', 'text/plain;charset=utf-8');
   });
-  byId('toast-undo').addEventListener('click', async () => {
+  byId('toast-undo').addEventListener('click', async (event) => {
     const undo = app.undo;
     app.undo = null;
     byId('toast').hidden = true;
-    if (undo) await undo();
+    if (undo) await undo(event);
   });
   byId('ballot-rec-download').addEventListener('click', async () => {
     const rec = await getRecording(app.round && app.round.id);
@@ -2035,10 +2030,10 @@ function wire() {
   byId('ballot-rec-delete').addEventListener('click', () => {
     if (!app.round) return;
     const id = app.round.id;
-    deleteRecording(id, async () => {
+    deleteRecording(id, async (event) => {
       if (app.round && app.round.id === id) {
         await renderBallotRecording();
-        if (!byId('ballot-audio').hidden) focusAfterUndo(byId('ballot-audio'));
+        if (event && !byId('ballot-audio').hidden) focusAfterUndo(byId('ballot-audio'), event);
       }
     });
   });
