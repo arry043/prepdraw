@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { drawTopics } from '../src/engine/bank.js';
 import { getPreset, prepCuesFor } from '../src/engine/formats.js';
 import { setScore } from '../src/engine/ballot.js';
 import { takeCues, view } from '../src/engine/clock.js';
@@ -114,4 +115,17 @@ test('the starter pack has 40 questions, half persuasive and half international,
     assert.ok(t.text.length > 20 && t.text.length <= 400 && t.text.endsWith('?'), t.id);
     assert.deepEqual(starterTags(t), ['starter', t.event, t.scope]);
   }
+});
+
+test('the Draw from choices for tags called all and auto deal only those topics', () => {
+  const bank = ['all', 'auto', 'mine', 'informative'].map((tag) => ({ id: tag, tags: [tag], text: 'Question about ' + tag + '?' }));
+  const preset = { ...uil, draw: 1 };
+  for (const tag of ['all', 'auto', 'mine']) {
+    const tags = R.drawTags(preset, bank, R.drawTagValue(tag));
+    assert.equal(drawTopics(bank, 1, { tags }).available, 1, tag);
+    assert.deepEqual(tags, [tag]);
+  }
+  assert.deepEqual(R.drawTags(preset, bank, 'all'), []);
+  assert.deepEqual(R.drawTags(preset, bank, 'auto'), ['informative']);
+  assert.deepEqual(R.drawTags(preset, bank, 'gone'), ['informative']);
 });

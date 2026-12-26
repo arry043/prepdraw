@@ -28,7 +28,6 @@ const clock = makeTimeSource({ onWallChange: () => {
 const now = () => clock.now();
 
 const VIEWS = ['round', 'topics', 'log', 'settings'];
-const PRESET_TAG = { 'uil-informative': 'informative', 'uil-persuasive': 'persuasive', 'nsda-usx': 'domestic', 'tfa-usx': 'domestic', 'nsda-ix': 'international', 'tfa-ix': 'international' };
 const RULE_NAMES = {
   division: 'Division',
   draw: 'Cards drawn',
@@ -360,18 +359,6 @@ function tagCounts() {
   return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 
-/** The tags a deal uses: the user's pick, or for "auto" the preset's natural tag when the bank has enough of it. */
-function drawTags(preset) {
-  const pick = app.settings.drawFrom;
-  if (pick === 'all') return [];
-  // A picked tag that no topic has any more counts as "auto", which is what the list then shows.
-  if (pick && pick !== 'auto' && app.bank.some((t) => t.tags.includes(pick))) return [pick];
-  const natural = PRESET_TAG[preset.id];
-  if (!natural) return [];
-  const n = app.bank.filter((t) => t.tags.includes(natural)).length;
-  return n >= preset.draw ? [natural] : [];
-}
-
 function renderDeck(preset) {
   const n = app.bank.length;
   byId('deck-empty').hidden = n > 0;
@@ -379,13 +366,13 @@ function renderDeck(preset) {
   byId('draw-from-field').hidden = n === 0;
   byId('deck-count').textContent = n === 0 ? '' : `${T.count(n, 'topic')} in your bank.`;
   const sel = byId('draw-from');
-  const natural = PRESET_TAG[preset.id];
+  const natural = R.PRESET_TAG[preset.id];
   const naturalCount = natural ? app.bank.filter((t) => t.tags.includes(natural)).length : 0;
   const opts = [];
   if (natural && naturalCount >= preset.draw) opts.push(['auto', `Matched to the format: ${natural}, ${T.count(naturalCount, 'topic')}`]);
   else opts.push(['auto', `All topics, ${n}`]);
   opts.push(['all', `All topics, ${n}`]);
-  for (const [tag, c] of tagCounts()) opts.push([tag, `Tagged ${tag}, ${T.count(c, 'topic')}`]);
+  for (const [tag, c] of tagCounts()) opts.push([R.drawTagValue(tag), `Tagged ${tag}, ${T.count(c, 'topic')}`]);
   const seen = new Set();
   sel.replaceChildren();
   for (const [value, label] of opts) {
@@ -407,7 +394,7 @@ function renderDeck(preset) {
  */
 function planDeal() {
   const preset = currentPreset();
-  const tags = drawTags(preset);
+  const tags = R.drawTags(preset, app.bank, app.settings.drawFrom);
   const { cards, available } = drawTopics(app.bank, preset.draw, { tags, avoid: recentIds() });
   return { preset, tags, available, cards: cards.length < preset.draw ? null : cards };
 }
