@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockWords, count, graceWords, localDate, localDateTime, localIsoDate, mmss, presetFacts, settingsStatus, shouldAnnouncePrep, speechOutcome } from '../src/ui/text.js';
-import { customPreset, getPreset } from '../src/engine/formats.js';
+import { clockWords, count, graceWords, localDate, localDateTime, localIsoDate, mmss, prepCueListKey, presetFacts, settingsStatus, shouldAnnouncePrep, speechOutcome } from '../src/ui/text.js';
+import { customPreset, getPreset, prepCuesFor } from '../src/engine/formats.js';
 import { loadFormats } from './helpers/formats.js';
 
 const formats = loadFormats();
@@ -62,4 +62,14 @@ test('Settings confirms a device save only when the write succeeded in persisten
   assert.equal(settingsStatus('localstorage', {}), 'Saved on this device.');
   assert.equal(settingsStatus('localstorage', { sound: false }), 'Not saved. Keep this page open and try again.');
   assert.equal(settingsStatus('memory', {}), 'Changed for this visit only.');
+});
+
+test('a new round refreshes the prep list when only the milestone words changed', () => {
+  const preset = getPreset(formats, 'uil-informative');
+  const timer = { fired: 0, durationMs: preset.prepSeconds * 1000, cues: prepCuesFor(formats, preset) };
+  const edited = structuredClone(formats.practice.prepCues);
+  edited[0].label = 'Name the key issue';
+  const next = { ...timer, cues: prepCuesFor(formats, preset, edited) };
+  assert.notEqual(prepCueListKey(next), prepCueListKey(timer));
+  assert.equal(prepCueListKey({ ...next, startedAt: 5000 }), prepCueListKey(next));
 });
