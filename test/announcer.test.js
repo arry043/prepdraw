@@ -94,3 +94,17 @@ test('empty messages are ignored', () => {
   clock.run(500);
   assert.deepEqual(writes, []);
 });
+
+test('setting the wall clock back does not silence later prep announcements', (t) => {
+  const clock = fakeTime();
+  let wall = Date.UTC(2026, 9, 27);
+  t.mock.method(Date, 'now', () => wall + clock.now());
+  t.mock.method(performance, 'now', clock.now);
+  const a = makeAnnouncer({ write() {}, setTimer: clock.setTimer });
+  a.say('Prep started.');
+  clock.run(100);
+  wall -= 3_600_000;
+  a.say('Prep paused.');
+  clock.run(2000);
+  assert.deepEqual(a.history, ['Prep started.', 'Prep paused.']);
+});
