@@ -595,7 +595,7 @@ function renderSourceCount() {
 
 function renderCueList(timer) {
   const list = byId('prep-cues');
-  const key = `${timer.fired}|${timer.durationMs}|${timer.cues.map((c) => `${c.id}@${c.atMs}`).join(',')}`;
+  const key = T.prepCueListKey(timer);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren();
