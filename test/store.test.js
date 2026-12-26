@@ -636,3 +636,20 @@ test('tags added by another tab during migration survive the move out of fallbac
   assert.deepEqual((await next.topics.list())[0].tags, ['late']);
   assert.deepEqual(await fallback.topics.list(), []);
 });
+
+test('full session storage keeps one local copy of the latest outline and lets it be discarded', async () => {
+  const storage = fakeLocalStorage();
+  const session = fakeLocalStorage({ quotaChars: 0 });
+  const store = await openStore({ storage, session });
+  const draft = live('r1', '2027-01-05T10:00:00.000Z');
+  store.current.set(draft);
+  store.current.set({ ...draft, outline: 'A' });
+  store.current.set({ ...draft, outline: 'An answer' });
+  assert.deepEqual(store.current.ids(), ['r1']);
+  assert.equal(store.current.shared('r1'), false);
+  store.close();
+  const reopened = await openStore({ storage, session });
+  assert.equal(reopened.current.get().outline, 'An answer');
+  reopened.current.clear();
+  assert.deepEqual(reopened.current.ids(), []);
+});
