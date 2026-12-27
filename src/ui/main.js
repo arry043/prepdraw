@@ -273,7 +273,7 @@ function renderSetup() {
 }
 
 function readCustom() {
-  const num = (id) => Number(byId(id).value);
+  const num = (id) => byId(id).valueAsNumber;
   const next = customPreset(formats, {
     draw: num('c-draw'),
     // Whole minutes, as the two fields show them.

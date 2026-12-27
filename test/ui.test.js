@@ -294,6 +294,25 @@ test('rule read dates follow the reader\'s time zone and keep the date whole on 
   }
 });
 
+test('an empty Custom number returns to its default instead of the minimum', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    await page.evaluate(`document.getElementById('format-custom').click()`);
+    await wait(page, `!document.getElementById('custom-numbers').hidden`);
+    assert.equal(await page.evaluate(`document.getElementById('c-prep').value`), '30');
+    await page.evaluate(`(() => {
+      const input = document.getElementById('c-prep');
+      input.value = '';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await page.evaluate(`document.getElementById('c-prep').value`), '30');
+    assert.equal(await page.evaluate(`JSON.parse(localStorage.getItem('prepdraw:v1:settings')).custom.prepSeconds`), 1800);
+    assert.deepEqual(await pageErrors(page), []);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('a Windows text file shows the notice word for word, and a file with no topics says so', { skip, timeout: 60000 }, async () => {
   const { chrome, page } = await openRoom();
   try {
