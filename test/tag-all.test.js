@@ -91,6 +91,10 @@ test('the Draw from list gives a tag named all a value of its own, next to All t
     assert.equal(await page.evaluate(`document.getElementById('draw-from').selectedOptions[0].text`), 'All topics, 10');
     await choose(page, 'draw-from', 'tag:all');
     assert.equal(await page.evaluate(`document.getElementById('draw-from').selectedOptions[0].text`), 'Tagged all, 3 topics');
+    // All topics, picked by its own value, deals from the whole bank and not from the three topics tagged all.
+    await choose(page, 'draw-from', 'all');
+    await click(page, '#deal');
+    await wait(page, `document.querySelectorAll('.card:not(:disabled)').length === 5`, 20000);
     assert.deepEqual(await pageErrors(page), []);
   } finally {
     await chrome.close();
