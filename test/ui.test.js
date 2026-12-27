@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { A11Y_CHECK } from '../tools/e2e/a11y.js';
 import { click, goto, pageErrors, press, reload, shiftRound, trapErrors, wait } from '../tools/e2e/app.js';
-import { FILE_NOTICES } from '../src/engine/bank.js';
+import { FILE_NOTICES, LIMITS } from '../src/engine/bank.js';
 import { active, advance, dir, get, heard, MOVING, openRoom, skip, srv, tabEverywhere, tabTo, tabUntil, text } from './helpers/room.js';
 
 test('a full round on the UIL preset: draw, pick, prep to 0:00 with every cue, speak past 7:00, ballot saved, log shows it', { skip, timeout: 180000 }, async () => {
@@ -318,6 +318,37 @@ test('a Windows text file shows the notice word for word, and a file with no top
     await page.evaluate(`document.getElementById('t-paste').value = '\\n\\n'`);
     await click(page, '#t-add');
     assert.match(await page.evaluate(`document.getElementById('t-result').textContent`), /There are no topics in that text/);
+  } finally {
+    await chrome.close();
+  }
+});
+
+test('a topic file over 1 MB is refused before its bytes are read', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    const huge = join(dir, 'huge.txt');
+    await writeFile(huge, Buffer.alloc(LIMITS.fileBytes + 1, 0x41));
+    await page.evaluate(`location.hash = '#topics'`);
+    await wait(page, `!document.getElementById('view-topics').hidden`);
+    await page.evaluate(`(() => {
+      window.__oversizeRead = false;
+      const original = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function (...args) {
+        if (this.size > ${LIMITS.fileBytes}) {
+          window.__oversizeRead = true;
+          throw new Error('The oversize file was read');
+        }
+        return original.apply(this, args);
+      };
+    })()`);
+    const { root } = await page.send('DOM.getDocument', {});
+    const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#t-file' });
+    await page.send('DOM.setFileInputFiles', { nodeId, files: [huge] });
+    await wait(page, `!document.getElementById('t-file').value && !document.getElementById('t-result').hidden`);
+    assert.match(await page.evaluate(`document.getElementById('t-result').textContent`), /larger than 1 MB/);
+    assert.equal(await page.evaluate('window.__oversizeRead'), false, 'the file is rejected before arrayBuffer');
+    assert.equal(await page.evaluate(`document.querySelectorAll('#t-list li').length`), 0, 'the bank is unchanged');
+    assert.deepEqual(await pageErrors(page), []);
   } finally {
     await chrome.close();
   }

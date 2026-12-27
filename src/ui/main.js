@@ -1385,6 +1385,9 @@ async function addFile() {
   const tags = tagsFromInput();
   if (tags === null) return;
   try {
+    if (file.size > LIMITS.fileBytes) {
+      throw new BankError('too-big', 'That file is larger than 1 MB. Save the topics as a plain .txt file with one topic per line.');
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const read = readTopicFile(bytes);
     const parsed = parseTopics(read.text, { tags });
