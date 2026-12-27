@@ -651,6 +651,45 @@ test('abandoning a speech leaves full screen, as Stop does', { skip, timeout: 60
   }
 });
 
+test('compare category averages on a phone by keyboard and read the table through the accessibility tree', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom({ width: 320 });
+  try {
+    await seedDemoRounds(page);
+    await click(page, '[data-nav="log"]');
+    await wait(page, `document.querySelectorAll('#log-rows tr').length === 6`);
+    const panel = `document.getElementById('category-trend')`;
+    assert.equal(await page.evaluate(`!!${panel} && !${panel}.hidden && !${panel}.open`), true);
+    await tabTo(page, 'compare-scores');
+    await press(page, 'Enter');
+    assert.equal(await page.evaluate(`${panel}.open`), true);
+    const row = (n) => page.evaluate(`[...${panel}.querySelectorAll('tbody tr:nth-child(${n}) > *')].map(e => e.innerText)`);
+    assert.deepEqual(await row(1), ['Analysis and Content', '3.3', '4.0']);
+    assert.deepEqual(await row(6), ['Vocal Delivery', '3.0', '3.7']);
+    assert.deepEqual((await page.evaluate(A11Y_CHECK)).failures, []);
+    const { nodes } = await page.send('Accessibility.getFullAXTree');
+    const names = (role) => nodes.filter((n) => !n.ignored && n.role.value === role).map((n) => n.name.value);
+    assert.ok(names('table').includes('Average self-scores by category, last 6 rounds'));
+    assert.ok(names('columnheader').includes('First 3'));
+    assert.ok(names('columnheader').includes('Last 3'));
+    assert.ok(names('rowheader').includes('Vocal Delivery'));
+    assert.ok(names('cell').includes('3.7'));
+
+    await click(page, '#log-delete-demo5');
+    await wait(page, `document.querySelectorAll('#log-rows tr').length === 5`);
+    assert.equal(await page.evaluate(`${panel}.open`), true);
+    assert.deepEqual(await row(1), ['Analysis and Content', '3.0', '4.0']);
+    await page.evaluate(`document.getElementById('toast-undo').click(); document.getElementById('compare-scores').focus()`);
+    await wait(page, `document.querySelectorAll('#log-rows tr').length === 6`);
+    assert.equal(await active(page), 'compare-scores');
+    assert.deepEqual(await row(1), ['Analysis and Content', '3.3', '4.0']);
+    await press(page, ' ');
+    assert.equal(await page.evaluate(`${panel}.open`), false);
+    assert.deepEqual(await pageErrors(page), []);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('Log scores after a reload show the full ballot behind the average on a phone', { skip, timeout: 60000 }, async () => {
   const { chrome, page } = await openRoom({ width: 320 });
   try {
@@ -674,6 +713,11 @@ test('Log scores after a reload show the full ballot behind the average on a pho
     })()`);
     await reload(page);
     await wait(page, `document.querySelectorAll('#log-rows tr').length === 3`);
+    await click(page, '#compare-scores');
+    const rows = await page.evaluate(`[...document.querySelectorAll('#category-rows tr')].map(r => [...r.cells].map(c => c.innerText))`);
+    assert.deepEqual(rows[5], ['Vocal Delivery', 'Not scored', '5.0\n1 score']);
+    assert.deepEqual(rows.at(-1), ['timing', '2.0', 'Not scored']);
+    assert.deepEqual((await page.evaluate(A11Y_CHECK)).failures, []);
     const cells = `document.querySelectorAll('#log-rows td[data-label="Score"] .cell')`;
     assert.deepEqual(await page.evaluate(`[...${cells}].map((c) => [c.firstChild.textContent, c.querySelector('summary')?.textContent ?? null, c.querySelector('details')?.open ?? null])`),
       [['Not scored', null, null], ['4.0', 'Scores', false], ['2.5', 'Scores', false]]);

@@ -183,6 +183,25 @@ export function roundAverage(record) {
   return summarize({ scores: record.scores }).average;
 }
 
+/** Each category has its own denominator. An empty score contributes nothing, even on a partly scored ballot. */
+function categoryAverages(rounds) {
+  const totals = new Map();
+  for (const round of rounds) {
+    for (const [id, value] of Object.entries(round.scores)) {
+      if (value === null) continue;
+      const entry = totals.get(id) || { sum: 0, count: 0 };
+      entry.sum += value;
+      entry.count += 1;
+      totals.set(id, entry);
+    }
+  }
+  const scores = new Map();
+  for (const [id, { sum, count }] of totals) {
+    scores.set(id, { average: Math.round((sum / count) * 100) / 100, count });
+  }
+  return { size: rounds.length, scores };
+}
+
 /**
  * The plain trend of the last `n` rounds: oldest first, each with its average score and time, plus a direction
  * that compares the mean of the older half with the newer half ("up", "down", "flat"; null with fewer than 2 scored).
@@ -202,5 +221,8 @@ export function trend(records, n = 10) {
     const diff = mean(newer) - mean(older);
     direction = diff > 0.25 ? 'up' : diff < -0.25 ? 'down' : 'flat';
   }
-  return { points, direction };
+  // Keep the same columns for every category, including unscored rounds. An odd middle round goes in the last group.
+  const split = Math.floor(recent.length / 2);
+  const groups = scored.length < 2 ? [] : [categoryAverages(recent.slice(0, split)), categoryAverages(recent.slice(split))];
+  return { points, direction, groups };
 }

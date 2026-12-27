@@ -102,6 +102,43 @@ test('the trend covers the last ten rounds, oldest first, with a direction', () 
   assert.equal(roundAverage(demoRound(2, { scores: { analysis: 3, body: 4 } })), 3.5);
 });
 
+test('category averages reveal changes hidden by a steady overall score in the last ten rounds', () => {
+  const rounds = [demoRound(0, { scores: { body: 1 } })];
+  for (let i = 1; i <= 10; i += 1) {
+    rounds.push(demoRound(i, { scores: { introduction: i <= 5 ? 4 : 2, vocal: i <= 5 ? 2 : 4 } }));
+  }
+  const result = trend(rounds.reverse());
+  assert.equal(result.direction, 'flat');
+  assert.ok(result.groups);
+  const [first, last] = result.groups;
+  assert.equal(first.size, 5);
+  assert.equal(last.size, 5);
+  assert.deepEqual(first.scores.get('vocal'), { average: 2, count: 5 });
+  assert.deepEqual(last.scores.get('vocal'), { average: 4, count: 5 });
+  assert.equal(first.scores.get('introduction').average, 4);
+  assert.equal(last.scores.get('introduction').average, 2);
+  assert.equal(first.scores.has('body'), false);
+});
+
+test('category averages keep the same rounds together across partial and older ballots', () => {
+  const older = demoRound(1);
+  older.scores = { timing: 2, body: 3 };
+  const rounds = [older, demoRound(2), demoRound(3, { scores: { body: 2 } }),
+    demoRound(4, { scores: { body: 3 } }), demoRound(5, { scores: { analysis: 5, body: 3 } })];
+  const result = trend(rounds);
+  assert.ok(result.groups);
+  const [first, last] = result.groups;
+  assert.deepEqual(result.groups.map((g) => g.size), [2, 3]);
+  assert.deepEqual(first.scores.get('timing'), { average: 2, count: 1 });
+  assert.equal(last.scores.has('timing'), false);
+  assert.deepEqual(first.scores.get('body'), { average: 3, count: 1 });
+  assert.deepEqual(last.scores.get('body'), { average: 2.67, count: 3 });
+  assert.deepEqual(last.scores.get('analysis'), { average: 5, count: 1 });
+  assert.deepEqual(trend([older]).groups, []);
+  assert.deepEqual(trend([older, demoRound(2)]).groups, []);
+  assert.deepEqual(trend([]).groups, []);
+});
+
 test('the JSON export round-trips every record exactly', () => {
   const rounds = [demoRound(1, { scores: { analysis: 3 } }), demoRound(2, { scores: { vocal: 5 } })];
   rounds[1].notes = 'Notes with "quotes", commas, and a\nnew line.';
