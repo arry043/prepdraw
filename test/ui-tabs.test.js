@@ -310,11 +310,13 @@ test('two tabs: opening the Log shows rounds saved in another tab and drops dele
   const { chrome, page } = await openRoom();
   try {
     const { tab } = await sameBallotTwice(chrome, page);
+    await click(page, '#score-analysis-4');
     await typeNotes(page, 'First tab round.');
     await saveRound(page);
     await page.evaluate(`location.hash = '#round'`);
     await wait(page, `!document.getElementById('view-round').hidden`);
 
+    await click(tab, '#score-analysis-3');
     await typeNotes(tab, 'Second tab round.');
     await saveRound(tab);
     await wait(tab, `document.querySelectorAll('#log-rows tr').length === 2`);
@@ -329,8 +331,17 @@ test('two tabs: opening the Log shows rounds saved in another tab and drops dele
 
     await page.evaluate(`location.hash = '#round'`);
     await wait(page, `!document.getElementById('view-round').hidden`);
-    await page.evaluate(`location.hash = '#log'`);
+    // Reach the cached comparison before the database read picks up the deletion in the other tab.
+    const focused = await page.evaluate(`new Promise((resolve) => {
+      window.addEventListener('hashchange', () => {
+        document.getElementById('compare-scores').focus();
+        resolve(document.activeElement.id);
+      }, { once: true });
+      location.hash = '#log';
+    })`);
+    assert.equal(focused, 'compare-scores');
     await wait(page, `!document.getElementById('view-log').hidden && document.querySelectorAll('#log-rows tr').length === 1`);
+    assert.equal(await page.evaluate(`document.activeElement.id`), 'log-title');
     assert.equal(await text(page, 'log-count'), '1 round, kept on this device.');
     assert.equal(await listenButtons(page), 1, 'each round keeps its own recording');
     assert.deepEqual([...(await pageErrors(page)), ...(await pageErrors(tab))], []);

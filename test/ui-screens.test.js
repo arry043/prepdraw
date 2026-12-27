@@ -668,9 +668,9 @@ test('compare category averages on a phone by keyboard and read the table throug
     assert.deepEqual((await page.evaluate(A11Y_CHECK)).failures, []);
     const { nodes } = await page.send('Accessibility.getFullAXTree');
     const names = (role) => nodes.filter((n) => !n.ignored && n.role.value === role).map((n) => n.name.value);
-    assert.ok(names('table').includes('Average self-scores by category, last 6 rounds'));
-    assert.ok(names('columnheader').includes('First 3'));
-    assert.ok(names('columnheader').includes('Last 3'));
+    assert.ok(names('table').includes('Average self-scores by category, older and newer scored rounds'));
+    assert.ok(names('columnheader').includes('Older 3'));
+    assert.ok(names('columnheader').includes('Newer 3'));
     assert.ok(names('rowheader').includes('Vocal Delivery'));
     assert.ok(names('cell').includes('3.7'));
 
@@ -715,7 +715,7 @@ test('Log scores after a reload show the full ballot behind the average on a pho
     await wait(page, `document.querySelectorAll('#log-rows tr').length === 3`);
     await click(page, '#compare-scores');
     const rows = await page.evaluate(`[...document.querySelectorAll('#category-rows tr')].map(r => [...r.cells].map(c => c.innerText))`);
-    assert.deepEqual(rows[5], ['Vocal Delivery', 'Not scored', '5.0\n1 score']);
+    assert.deepEqual(rows[5], ['Vocal Delivery', 'Not scored', '5.0']);
     assert.deepEqual(rows.at(-1), ['timing', '2.0', 'Not scored']);
     assert.deepEqual((await page.evaluate(A11Y_CHECK)).failures, []);
     const cells = `document.querySelectorAll('#log-rows td[data-label="Score"] .cell')`;
@@ -734,6 +734,20 @@ test('Log scores after a reload show the full ballot behind the average on a pho
     await click(page, '#log-rows tr:last-child summary');
     ballot[5] = 'Vocal Delivery: Not scored';
     assert.deepEqual(await shown(), [...ballot, 'timing: 2 out of 5']);
+    // With two scored rounds in each half, a category scored in only one of them says so.
+    await page.evaluate(`(async () => {
+      const { openStore } = await import(new URL('../js/engine/store.js', location.href).href);
+      const store = await openStore({ storage: localStorage, indexedDB });
+      const [round] = await store.rounds.list();
+      await store.rounds.add({ ...round, id: 'oldest', at: '2019-01-01T00:00:00Z', scores: { body: 1 } });
+      await store.rounds.add({ ...round, id: 'middle', at: '2021-01-01T00:00:00Z', scores: { body: 4 } });
+      store.close();
+    })()`);
+    await reload(page);
+    await wait(page, `document.querySelectorAll('#log-rows tr').length === 5`);
+    await click(page, '#compare-scores');
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#category-trend tr')].map(r => [...r.cells].map(c => c.innerText))`).then((r) => [r[0], r[6], r.at(-1)]),
+      [['Category', 'Older 2', 'Newer 2'], ['Vocal Delivery', 'Not scored', '5.0\n1 score'], ['timing', '2.0\n1 score', 'Not scored']]);
     assert.deepEqual(await pageErrors(page), []);
   } finally {
     await chrome.close();

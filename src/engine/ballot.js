@@ -205,24 +205,26 @@ function categoryAverages(rounds) {
 /**
  * The plain trend of the last `n` rounds: oldest first, each with its average score and time, plus a direction
  * that compares the mean of the older half with the newer half ("up", "down", "flat"; null with fewer than 2 scored).
+ * `groups` holds the category averages of the same two halves. Rounds without a score, and the middle one of an odd
+ * number of scored rounds, are in neither half.
  * @param {RoundRecord[]} records  any order
  * @param {number} [n]
  */
 export function trend(records, n = 10) {
   const recent = [...records].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, n).reverse();
   const points = recent.map((r) => ({ id: r.id, at: r.at, average: roundAverage(r), speechMs: r.speechMs, overLimit: r.overLimit }));
-  const scored = points.filter((p) => p.average !== null).map((p) => /** @type {number} */ (p.average));
+  const scored = recent.filter((_, i) => points[i].average !== null);
   let direction = null;
+  let groups = [];
   if (scored.length >= 2) {
     const half = Math.floor(scored.length / 2);
     const older = scored.slice(0, half);
     const newer = scored.slice(scored.length - half);
-    const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const mean = (rounds) => rounds.reduce((sum, r) => sum + roundAverage(r), 0) / rounds.length;
     const diff = mean(newer) - mean(older);
     direction = diff > 0.25 ? 'up' : diff < -0.25 ? 'down' : 'flat';
+    // The categories compare the same rounds as the direction, so the two cannot disagree on fully scored ballots.
+    groups = [categoryAverages(older), categoryAverages(newer)];
   }
-  // Keep the same columns for every category, including unscored rounds. An odd middle round goes in the last group.
-  const split = Math.floor(recent.length / 2);
-  const groups = scored.length < 2 ? [] : [categoryAverages(recent.slice(0, split)), categoryAverages(recent.slice(split))];
   return { points, direction, groups };
 }

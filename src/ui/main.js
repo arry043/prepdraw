@@ -1547,19 +1547,21 @@ function logNote(r) {
 }
 
 /** Keep the disclosure itself mounted across Log refreshes so it stays open and keeps keyboard focus. */
-function drawCategoryTrend(groups, total) {
+function drawCategoryTrend(groups) {
   const panel = byId('category-trend');
   const rows = byId('category-rows');
+  const focused = panel.contains(document.activeElement);
   panel.hidden = groups.length === 0;
   if (panel.hidden) {
+    if (focused) focusTitle('log-title');
     panel.open = false;
     rows.replaceChildren();
     return;
   }
-  const [first, last] = groups;
-  byId('category-caption').textContent = `Average self-scores by category, last ${total} rounds`;
-  byId('category-first').textContent = first.size === 1 ? 'First round' : `First ${first.size}`;
-  byId('category-last').textContent = last.size === 1 ? 'Last round' : `Last ${last.size}`;
+  const [older, newer] = groups;
+  byId('category-caption').textContent = 'Average self-scores by category, older and newer scored rounds';
+  byId('category-older').textContent = older.size === 1 ? 'Older round' : `Older ${older.size}`;
+  byId('category-newer').textContent = newer.size === 1 ? 'Newer round' : `Newer ${newer.size}`;
   const labels = new Map(formats.ballot.categories.map(({ id, label }) => [id, label]));
   // Keep earlier ballot categories readable, just as in each round's Scores.
   for (const group of groups) {
@@ -1573,7 +1575,7 @@ function drawCategoryTrend(groups, total) {
     return td;
   };
   rows.replaceChildren(...Array.from(labels, ([id, label]) =>
-    el('tr', {}, [el('th', { scope: 'row', textContent: label }), cell(first, id), cell(last, id)]),
+    el('tr', {}, [el('th', { scope: 'row', textContent: label }), cell(older, id), cell(newer, id)]),
   ));
 }
 
@@ -1593,7 +1595,7 @@ function drawLog() {
     ...tr.points.map((p) => el('li', {}, [el('b', { textContent: p.average === null ? 'none' : p.average.toFixed(1) }), el('span', { className: 'muted small', textContent: T.localDate(p.at) })])),
   );
   byId('trend-direction').textContent = tr.direction ? `${words[tr.direction]} Oldest first.` : 'Oldest first.';
-  drawCategoryTrend(tr.groups, tr.points.length);
+  drawCategoryTrend(tr.groups);
   const body = byId('log-rows');
   const focusedControl = body.querySelector(':focus')?.id;
   body.replaceChildren(

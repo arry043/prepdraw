@@ -1512,6 +1512,7 @@ details > summary:active {
 
 .category-table td {
   width: 26%;
+  padding-left: var(--space-xs);
 }
 
 .category-table td span {

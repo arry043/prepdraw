@@ -120,6 +120,50 @@ test('category averages reveal changes hidden by a steady overall score in the l
   assert.equal(first.scores.has('body'), false);
 });
 
+test('category averages and direction skip the same middle score and unscored rounds', () => {
+  for (const [values, direction, expected] of [
+    [[4, 1, 5], 'up', [4, 5]],
+    [[3, 5, 3], 'flat', [3, 3]],
+    [[4, 2, null, null], 'down', [4, 2]],
+    [[null, null, 4, 2], 'down', [4, 2]],
+    [[1, null, 5, null, 1], 'flat', [1, 1]],
+  ]) {
+    const rounds = values.map((value, i) => demoRound(i, { scores: Object.fromEntries(cats.map(({ id }) => [id, value])) }));
+    const { points, groups, direction: actual } = trend(rounds);
+    assert.deepEqual(points.map((p) => p.average), values);
+    assert.equal(actual, direction);
+    assert.deepEqual(groups.map((g) => g.size), [1, 1]);
+    for (const { id } of cats) assert.deepEqual(groups.map((g) => g.scores.get(id).average), expected);
+  }
+});
+
+test('eleven rounds limit the window before filtering out unscored rounds', () => {
+  const rounds = [5, 2, null, 4, null, 1, 4, null, 5, null, null].map((body, i) => demoRound(i, { scores: { body } }));
+  const { points, groups, direction } = trend(rounds.reverse());
+  assert.equal(points[0].id, 'demo1');
+  assert.equal(points.length, 10);
+  assert.equal(direction, 'up');
+  assert.deepEqual(groups.map((g) => g.scores.get('body')), [{ average: 3, count: 2 }, { average: 4.5, count: 2 }]);
+});
+
+test('category averages on random full ballots never point against the overall direction', () => {
+  const random = seededRandom(731);
+  const seen = new Set();
+  for (let i = 0; i < 1000; i += 1) {
+    const rounds = Array.from({ length: 2 + Math.floor(random() * 14) }, (_, j) =>
+      demoRound(j, { scores: Object.fromEntries(cats.map(({ id }) => [id, 1 + Math.floor(random() * 5)])) }));
+    const { direction, groups } = trend(rounds);
+    const [first, last] = groups.map(({ scores }) =>
+      cats.reduce((sum, { id }) => sum + Number(scores.get(id).average.toFixed(1)), 0) / cats.length);
+    seen.add(direction);
+    if (direction === 'up') assert.ok(last > first);
+    if (direction === 'down') assert.ok(last < first);
+    // The steady band is 0.25. Rounding the two columns to tenths can add at most 0.1 to their difference.
+    if (direction === 'flat') assert.ok(Math.abs(last - first) <= 0.35);
+  }
+  assert.deepEqual(seen, new Set(['up', 'down', 'flat']));
+});
+
 test('category averages keep the same rounds together across partial and older ballots', () => {
   const older = demoRound(1);
   older.scores = { timing: 2, body: 3 };
@@ -128,11 +172,11 @@ test('category averages keep the same rounds together across partial and older b
   const result = trend(rounds);
   assert.ok(result.groups);
   const [first, last] = result.groups;
-  assert.deepEqual(result.groups.map((g) => g.size), [2, 3]);
+  assert.deepEqual(result.groups.map((g) => g.size), [2, 2]);
   assert.deepEqual(first.scores.get('timing'), { average: 2, count: 1 });
   assert.equal(last.scores.has('timing'), false);
-  assert.deepEqual(first.scores.get('body'), { average: 3, count: 1 });
-  assert.deepEqual(last.scores.get('body'), { average: 2.67, count: 3 });
+  assert.deepEqual(first.scores.get('body'), { average: 2.5, count: 2 });
+  assert.deepEqual(last.scores.get('body'), { average: 3, count: 2 });
   assert.deepEqual(last.scores.get('analysis'), { average: 5, count: 1 });
   assert.deepEqual(trend([older]).groups, []);
   assert.deepEqual(trend([older, demoRound(2)]).groups, []);

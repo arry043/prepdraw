@@ -24,8 +24,7 @@ Prepdraw is an independent practice tool, not affiliated with or endorsed by UIL
   browser with its round, to play back, download or delete.
 - **Ballot and log.** Score yourself 1 to 5 on the UIL ballot categories (Prepdraw's own scale; UIL judges rank, they
   do not score), add notes, and see the trend of your last ten rounds. Once you have scored at least two of those
-  rounds, open **Compare category averages** in the Log to see which skills changed even if the overall score
-  stayed steady. Download the log as JSON or CSV, delete one round, or delete everything.
+  rounds, open **Compare category averages** in the Log to compare each skill in your older and newer scored rounds. Download the log as JSON or CSV, delete one round, or delete everything.
 - **Offline and installable.** A service worker keeps Prepdraw's own files in the browser, and the web app manifest
   lets you install it like an app.
 - **Accessible.** The whole round runs on the keyboard; the clocks are announced to screen readers at sensible
