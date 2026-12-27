@@ -219,7 +219,7 @@ export function restoreRound(raw) {
   if (r.phase !== 'draw' && !(Number.isInteger(r.chosen) && r.chosen >= 0 && r.chosen < r.cards.length)) return null;
   if (r.phase === 'prep' && !r.prep) return null;
   if ((r.phase === 'speech' || r.phase === 'ballot') && !r.speech) return null;
-  if (r.phase === 'ballot' && (!r.ballot || typeof r.ballot.scores !== 'object')) return null;
+  if (r.phase === 'ballot' && (!r.ballot || !r.ballot.scores || typeof r.ballot.scores !== 'object' || Array.isArray(r.ballot.scores))) return null;
   const o = r.outline && typeof r.outline === 'object' ? r.outline : {};
   return {
     ...r,

@@ -245,6 +245,29 @@ test('a refresh in the middle of prep brings back the round, the clock and the o
   }
 });
 
+test('a damaged saved ballot is dropped instead of breaking startup', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    await click(page, '#empty-starter');
+    await wait(page, `!document.getElementById('deal').disabled`);
+    await click(page, '#deal');
+    await click(page, '.card[data-index="0"]');
+    await wait(page, `!document.getElementById('screen-prep').hidden`);
+    await click(page, '#prep-finish');
+    await wait(page, `!document.getElementById('screen-speech').hidden`);
+    await click(page, '#speech-start');
+    await click(page, '#speech-stop');
+    await wait(page, `!document.getElementById('screen-ballot').hidden`);
+    await page.evaluate(`(() => { const k = 'prepdraw:v1:current'; const r = JSON.parse(localStorage.getItem(k)); r.ballot.scores = null; localStorage.setItem(k, JSON.stringify(r)); })()`);
+    await reload(page);
+    assert.equal(await page.evaluate(`document.documentElement.dataset.ready`), 'true');
+    assert.equal(await page.evaluate(`document.getElementById('screen-setup').hidden`), false);
+    assert.deepEqual(await pageErrors(page), []);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('at 25:00 left the milestone cue and the clock line both reach a rendered frame of the live region (M1 F1)', { skip, timeout: 60000 }, async () => {
   const { chrome, page } = await openRoom();
   try {
