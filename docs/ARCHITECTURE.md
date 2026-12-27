@@ -77,6 +77,11 @@ tools/
    validates everything and works out overtime and `overLimit`.
 6. **Log.** `store.rounds.add(record)`; `store.rounds.list()` returns valid records newest first and counts any damaged
    ones in `store.rounds.rejected`. `ballot.trend(records)` and `export.toJSON` / `export.toCSV` read the same records.
+   The Log computes category averages from the same rounds as the sentence under the overall trend, the older and
+   the newer half of the scored rounds among the last ten. Rounds without a score are left out, and so is the middle
+   one of an odd number of scored rounds. Each cell counts only the scores entered for that category. It shows the
+   count when some are missing and "Not scored" when all are. As in the individual ballots, older categories without a label use their ID.
+   The comparison is calculated on display. Nothing changes in storage or exports.
 
 The round in progress (phase, timer, topic, outline) is saved with `store.current.set(...)` on every change; timers
 are plain JSON, and `clock.isTimer` checks one read back before it is used, so a refresh can restore the round.
