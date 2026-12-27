@@ -83,6 +83,17 @@ test('a round survives JSON (a refresh) at every phase, and a damaged one is ref
   }
 });
 
+test('a restored ballot refuses damaged score collections', () => {
+  let r = playRound();
+  r = R.finishPrep(r, T0 + 100_000, formats);
+  r = R.startSpeech(r, T0 + 110_000);
+  r = R.stopSpeech(r, T0 + 120_000, formats.ballot.categories);
+  for (const scores of [null, []]) {
+    const bad = { ...r, ballot: { ...r.ballot, scores } };
+    assert.equal(R.restoreRound(bad), null, JSON.stringify(scores));
+  }
+});
+
 test('pause and resume move the prep clock and never apply after prep is over', () => {
   let r = playRound();
   const t = T0 + 20_000;

@@ -48,6 +48,13 @@ test('list markers, invisible characters and control characters are cleaned off'
   assert.equal(normalizeTopic('2026 will bring what?'), '2026 will bring what?', 'a year is not a list marker');
 });
 
+test('consecutive list markers are cleaned in one pass', () => {
+  const clean = normalizeTopic('\u0000-\t-\tNested item');
+  assert.equal(clean, 'Nested item');
+  assert.equal(normalizeTopic(clean), clean);
+  assert.deepEqual(parseTopics('- - Nested item').topics.map((t) => t.text), ['Nested item']);
+});
+
 test('an over-long line is dropped and counted, not cut', () => {
   const long = 'x'.repeat(LIMITS.topicChars + 1);
   const { topics, dropped } = parseTopics(`${long}\nShort one?`);

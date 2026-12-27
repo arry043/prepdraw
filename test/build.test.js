@@ -142,6 +142,39 @@ test('the build will not delete a folder it did not make', async () => {
   }
 });
 
+test('the build refuses an output folder with an unrelated marker file', async () => {
+  const dir = await sandbox();
+  try {
+    const out = join(dir, 'dist');
+    await mkdir(out);
+    await writeFile(join(out, '.prepdraw-build'), 'not a build marker\n');
+    await writeFile(join(out, 'precious.txt'), 'keep');
+    const error = await build({ root: dir, outDir: out }).then(() => null, (e) => e);
+    assert.ok(error instanceof BuildError, 'the build accepted an unrelated output folder');
+    assert.match(error.message, /was not made by this build/);
+    assert.equal(await readFile(join(out, 'precious.txt'), 'utf8'), 'keep');
+    assert.equal(await readFile(join(out, '.prepdraw-build'), 'utf8'), 'not a build marker\n');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the build refuses a staging folder it did not make', async () => {
+  const dir = await sandbox();
+  try {
+    const out = join(dir, 'dist');
+    const staging = `${out}.staging`;
+    await mkdir(staging);
+    await writeFile(join(staging, 'precious.txt'), 'keep');
+    const error = await build({ root: dir, outDir: out }).then(() => null, (e) => e);
+    assert.ok(error instanceof BuildError, 'the build accepted an unrelated staging folder');
+    assert.match(error.message, /was not made by this build/);
+    assert.equal(await readFile(join(staging, 'precious.txt'), 'utf8'), 'keep');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('the build fills in the service worker: an explicit file list, a content hash, nothing dropped in by hand', async () => {
   const dir = await sandbox();
   try {

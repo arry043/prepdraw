@@ -32,6 +32,7 @@ import { SITE_BASE } from './lib/site.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..');
 const MARKER = '.prepdraw-build';
+const MARKER_TEXT = 'Made by tools/build.js. This folder is deleted and rebuilt on every build.\n';
 const TEXT_EXT = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.txt', '.xml', '']);
 /** Home-folder paths and file URLs that must never ship. */
 export const PRIVATE_PATH = /\/Users\/|\/home\/[a-z]|[A-Za-z]:\\Users\\|file:\/\//;
@@ -91,6 +92,14 @@ async function exists(p) {
   }
 }
 
+async function madeByBuild(dir) {
+  try {
+    return (await readFile(join(dir, MARKER), 'utf8')) === MARKER_TEXT;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves a local reference from a built file to a built file path, or null for something that is not a file
  * reference (outside URL, fragment, data:, blob:, mailto:).
@@ -129,9 +138,12 @@ export async function build({ root = REPO_ROOT, outDir } = {}) {
     throw new BuildError([`src/engine/formats.json: ${/** @type {Error} */ (e).message}`]);
   }
 
+  if ((await exists(staging)) && !(await madeByBuild(staging))) {
+    throw new BuildError([`${staging} exists and was not made by this build; move it away first`]);
+  }
   await rm(staging, { recursive: true, force: true });
   await mkdir(staging, { recursive: true });
-  await writeFile(join(staging, MARKER), 'Made by tools/build.js. This folder is deleted and rebuilt on every build.\n');
+  await writeFile(join(staging, MARKER), MARKER_TEXT);
 
   for (const f of await listFiles(siteDir)) {
     await mkdir(dirname(join(staging, f)), { recursive: true });
@@ -273,7 +285,7 @@ export async function build({ root = REPO_ROOT, outDir } = {}) {
   }
 
   if (await exists(out)) {
-    if (!(await exists(join(out, MARKER)))) {
+    if (!(await madeByBuild(out))) {
       await rm(staging, { recursive: true, force: true });
       throw new BuildError([`${out} exists and was not made by this build; move it away first`]);
     }

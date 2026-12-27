@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { A11Y_CHECK } from '../tools/e2e/a11y.js';
 import { click, goto, pageErrors, press, reload, shiftRound, trapErrors, wait } from '../tools/e2e/app.js';
-import { FILE_NOTICES } from '../src/engine/bank.js';
+import { FILE_NOTICES, LIMITS } from '../src/engine/bank.js';
 import { active, advance, dir, get, heard, MOVING, openRoom, skip, srv, tabEverywhere, tabTo, tabUntil, text } from './helpers/room.js';
 
 test('a full round on the UIL preset: draw, pick, prep to 0:00 with every cue, speak past 7:00, ballot saved, log shows it', { skip, timeout: 180000 }, async () => {
@@ -245,6 +245,29 @@ test('a refresh in the middle of prep brings back the round, the clock and the o
   }
 });
 
+test('a damaged saved ballot is dropped instead of breaking startup', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    await click(page, '#empty-starter');
+    await wait(page, `!document.getElementById('deal').disabled`);
+    await click(page, '#deal');
+    await click(page, '.card[data-index="0"]');
+    await wait(page, `!document.getElementById('screen-prep').hidden`);
+    await click(page, '#prep-finish');
+    await wait(page, `!document.getElementById('screen-speech').hidden`);
+    await click(page, '#speech-start');
+    await click(page, '#speech-stop');
+    await wait(page, `!document.getElementById('screen-ballot').hidden`);
+    await page.evaluate(`(() => { const k = 'prepdraw:v1:current'; const r = JSON.parse(localStorage.getItem(k)); r.ballot.scores = null; localStorage.setItem(k, JSON.stringify(r)); })()`);
+    await reload(page);
+    assert.equal(await page.evaluate(`document.documentElement.dataset.ready`), 'true');
+    assert.equal(await page.evaluate(`document.getElementById('screen-setup').hidden`), false);
+    assert.deepEqual(await pageErrors(page), []);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('at 25:00 left the milestone cue and the clock line both reach a rendered frame of the live region (M1 F1)', { skip, timeout: 60000 }, async () => {
   const { chrome, page } = await openRoom();
   try {
@@ -294,6 +317,25 @@ test('rule read dates follow the reader\'s time zone and keep the date whole on 
   }
 });
 
+test('an empty Custom number returns to its default instead of the minimum', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    await page.evaluate(`document.getElementById('format-custom').click()`);
+    await wait(page, `!document.getElementById('custom-numbers').hidden`);
+    assert.equal(await page.evaluate(`document.getElementById('c-prep').value`), '30');
+    await page.evaluate(`(() => {
+      const input = document.getElementById('c-prep');
+      input.value = '';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await page.evaluate(`document.getElementById('c-prep').value`), '30');
+    assert.equal(await page.evaluate(`JSON.parse(localStorage.getItem('prepdraw:v1:settings')).custom.prepSeconds`), 1800);
+    assert.deepEqual(await pageErrors(page), []);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('a Windows text file shows the notice word for word, and a file with no topics says so', { skip, timeout: 60000 }, async () => {
   const { chrome, page } = await openRoom();
   try {
@@ -318,6 +360,37 @@ test('a Windows text file shows the notice word for word, and a file with no top
     await page.evaluate(`document.getElementById('t-paste').value = '\\n\\n'`);
     await click(page, '#t-add');
     assert.match(await page.evaluate(`document.getElementById('t-result').textContent`), /There are no topics in that text/);
+  } finally {
+    await chrome.close();
+  }
+});
+
+test('a topic file over 1 MB is refused before its bytes are read', { skip, timeout: 60000 }, async () => {
+  const { chrome, page } = await openRoom();
+  try {
+    const huge = join(dir, 'huge.txt');
+    await writeFile(huge, Buffer.alloc(LIMITS.fileBytes + 1, 0x41));
+    await page.evaluate(`location.hash = '#topics'`);
+    await wait(page, `!document.getElementById('view-topics').hidden`);
+    await page.evaluate(`(() => {
+      window.__oversizeRead = false;
+      const original = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function (...args) {
+        if (this.size > ${LIMITS.fileBytes}) {
+          window.__oversizeRead = true;
+          throw new Error('The oversize file was read');
+        }
+        return original.apply(this, args);
+      };
+    })()`);
+    const { root } = await page.send('DOM.getDocument', {});
+    const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#t-file' });
+    await page.send('DOM.setFileInputFiles', { nodeId, files: [huge] });
+    await wait(page, `!document.getElementById('t-file').value && !document.getElementById('t-result').hidden`);
+    assert.match(await page.evaluate(`document.getElementById('t-result').textContent`), /larger than 1 MB/);
+    assert.equal(await page.evaluate('window.__oversizeRead'), false, 'the file is rejected before arrayBuffer');
+    assert.equal(await page.evaluate(`document.querySelectorAll('#t-list li').length`), 0, 'the bank is unchanged');
+    assert.deepEqual(await pageErrors(page), []);
   } finally {
     await chrome.close();
   }
