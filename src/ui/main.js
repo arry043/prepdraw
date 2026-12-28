@@ -1227,7 +1227,7 @@ const loggedCopies = (saved) => app.rounds.filter((r) => r.id === saved.id || Da
 function finished(saved) {
   const logged = loggedCopies(saved);
   if (!logged.length) return false;
-  const copy = R.restoreRound(saved);
+  const copy = R.restoreRound(saved, formats.ballot.categories);
   if (!copy) return true;
   if (copy.phase !== 'ballot') {
     const { answer, points, sources } = copy.outline;
@@ -2145,7 +2145,7 @@ async function boot() {
   } catch (e) {
     warn(e && e.message ? e.message : MESSAGES.unavailable);
   }
-  app.round = R.restoreRound(app.store.current.get(finished));
+  app.round = R.restoreRound(app.store.current.get(finished), formats.ballot.categories);
   // A recording cannot carry on across a reload; what it kept up to then stays with the round.
   if (app.round && (app.round.recording === 'on' || app.round.recording === 'starting')) app.round = { ...app.round, recording: 'interrupted' };
   await sweepRecordings();

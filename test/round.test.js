@@ -94,6 +94,24 @@ test('a restored ballot refuses damaged score collections', () => {
   }
 });
 
+test('a restored ballot fills missing categories and notes while keeping saved scores', () => {
+  const categories = formats.ballot.categories;
+  let round = playRound();
+  round = R.finishPrep(round, T0 + 100_000, formats);
+  round = R.startSpeech(round, T0 + 110_000);
+  round = R.stopSpeech(round, T0 + 120_000, categories);
+  const { analysis, ...scores } = round.ballot.scores;
+  assert.equal(analysis, null);
+  const scored = categories.find(({ id }) => id !== 'analysis').id;
+  scores[scored] = 3;
+
+  const restored = R.restoreRound({ ...round, ballot: { scores } }, categories);
+  assert.deepEqual(restored.ballot, { scores: { ...scores, analysis: null }, notes: '' });
+  const withNotes = R.restoreRound({ ...round, ballot: { scores, notes: 'Keep this' } }, categories);
+  assert.deepEqual(withNotes.ballot, { scores: { ...scores, analysis: null }, notes: 'Keep this' });
+  assert.equal(setScore(restored.ballot, 'analysis', 4, formats.ballot.scale).scores.analysis, 4);
+});
+
 test('pause and resume move the prep clock and never apply after prep is over', () => {
   let r = playRound();
   const t = T0 + 20_000;
